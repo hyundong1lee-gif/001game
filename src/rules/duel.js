@@ -2,8 +2,10 @@
 // 방향 'up' | 'left' | 'right' 은 항상 플레이어 화면 기준이다.
 
 export const CFG = {
-  arenaRadius: 9,
-  playerSpeed: 4.2,
+  arenaRadius: 11, // 넓힘: 벽에 몰려 뒤로 못 피하는 일을 줄인다
+  playerSpeed: 4.4,
+  evadeBoost: 1.7, // 막을 수 없는 공격(危) 준비 중에는 이동이 빨라진다
+  attackMoveSlow: 0.5, // 공격 동작 중 이동 배율
   playerRadius: 0.45,
   bossRadius: 0.7,
   bossSpeed: 2.8, // 접근 속도
@@ -27,20 +29,22 @@ export const CFG = {
   breakTime: 5, // 자세 붕괴 지속
   recoverPosture: 40,
   staggerTime: 0.8, // 완벽 패링 후 보스 경직 (반격 기회)
-  attackReach: 4.0,
-  attackTime: 0.38, // 공격 동작 전체 (이 동안 방어 불가)
-  attackHitAt: 0.16, // 공격 판정 시점
-  attackPosture: 6,
-  openingPosture: 14, // 경직 중 공격
-  greedLimit: 3, // 쉬는 보스를 연속으로 이만큼 때리면 튕겨내고 반격
-  sweepReach: 4.3, // 하단 휘두르기: 이 거리 밖으로 물러나면 회피
+  attackReach: 4.8,
+  attackTime: 0.32, // 공격 동작 전체 (이 동안 방어 불가)
+  attackHitAt: 0.14, // 공격 판정 시점
+  attackPosture: 9,
+  openingPosture: 18, // 경직 중 공격
+  greedLimit: 4, // 쉬는 보스를 연속으로 이만큼 때리면 튕겨내고 반격
+  sweepReach: 4.1, // 하단 휘두르기: 이 거리 밖으로 물러나면 회피
   thrustReach: 7, // 찌르기: 고정된 직선 위에 있으면 맞음
-  thrustWidth: 0.9,
-  thrustLock: 0.35, // 찌르기 방향이 고정되는 시점(타격 전)
+  thrustWidth: 0.8,
+  thrustLock: 0.55, // 방향 고정 후 피할 시간 // 찌르기 방향이 고정되는 시점(타격 전)
   thrustDash: 1.6,
   slashRecover: 0.3,
   dangerRecover: 0.55,
-  patternRest: 1.0,
+  patternRest: 1.9, // 패턴 사이 쉬는 시간 = 공격 기회
+  dodgeOpening: 2.2, // 회피 성공 후 보스 경직
+  lastParryOpening: 0.8, // 콤보 마지막 패링 후 틈
   startRest: 1.5,
   riseTime: 2.4, // 1차 일격 후 다시 일어서는 시간
   bossLives: 2,
@@ -56,16 +60,16 @@ const COUNTER = { kind: 'slash', dir: 'up', windup: 0.5, counter: true };
 export const PATTERNS = [
   [S('up', 0.9)],
   [S('left', 0.9), S('right', 0.6)],
-  [SWEEP(1.1)],
+  [SWEEP(1.3)],
   [S('right', 0.9), S('right', 0.6), S('up', 0.7)],
-  [S('up', 0.9), THRUST(1.1)],
-  [S('left', 0.9), S('up', 0.6), S('right', 0.6), SWEEP(1.0)],
+  [S('up', 0.9), THRUST(1.3)],
+  [S('left', 0.9), S('up', 0.6), S('right', 0.6), SWEEP(1.2)],
 ];
 export const PATTERNS2 = [
-  [THRUST(1.1), S('left', 0.9), S('right', 0.6)],
-  [S('up', 0.9), S('up', 0.6), SWEEP(1.0)],
-  [S('right', 0.9), S('left', 0.6), S('up', 0.6), THRUST(1.0)],
-  [SWEEP(1.0), S('up', 0.8), S('left', 0.6), S('right', 0.6)],
+  [THRUST(1.3), S('left', 0.9), S('right', 0.6)],
+  [S('up', 0.9), S('up', 0.6), SWEEP(1.2)],
+  [S('right', 0.9), S('left', 0.6), S('up', 0.6), THRUST(1.2)],
+  [SWEEP(1.2), S('up', 0.8), S('left', 0.6), S('right', 0.6)],
 ];
 
 export function createDuel() {
@@ -112,7 +116,9 @@ export function stepDuel(st, input, dt) {
   const mv = input.move ?? { x: 0, y: 0 };
   const mm = Math.hypot(mv.x, mv.y);
   const k = mm > 1 ? 1 / mm : 1;
-  const speed = CFG.playerSpeed * (p.attackT >= 0 ? 0.3 : 1);
+  const bs = b.mode === 'slash' ? b.slash : null;
+  const evading = bs && bs.kind !== 'slash' && !bs.impacted;
+  const speed = CFG.playerSpeed * (p.attackT >= 0 ? CFG.attackMoveSlow : 1) * (evading ? CFG.evadeBoost : 1);
   p.x += (fx * mv.y - fz * mv.x) * k * speed * dt;
   p.z += (fz * mv.y + fx * mv.x) * k * speed * dt;
   clampArena(p);
@@ -312,7 +318,7 @@ function resolveSlash(st, ev) {
 
   if (sl.kind === 'sweep') {
     if (dist(p, b) <= CFG.sweepReach) damage(st, ev, 'sweep');
-    else ev.push({ type: 'dodge', kind: 'sweep' });
+    else dodged(st, ev, 'sweep');
     return;
   }
   if (sl.kind === 'thrust') {
@@ -322,7 +328,7 @@ function resolveSlash(st, ev) {
     const fwd = vx * L.ux + vz * L.uz;
     const lat = Math.abs(vx * L.uz - vz * L.ux);
     if (fwd >= 0 && fwd <= CFG.thrustReach && lat <= CFG.thrustWidth) damage(st, ev, 'thrust');
-    else ev.push({ type: 'dodge', kind: 'thrust' });
+    else dodged(st, ev, 'thrust');
     return;
   }
 
@@ -338,16 +344,26 @@ function resolveSlash(st, ev) {
     p.bestStreak = Math.max(p.bestStreak, p.streak);
     ev.push({ type: 'parry', dir: sl.dir, perfect, delta, streak: p.streak });
     gainPosture(st, perfect ? CFG.perfectPosture : CFG.parryPosture, ev);
-    if (perfect && b.mode === 'slash') {
+    const last = b.slashIdx >= patterns(b)[b.patIdx % patterns(b).length].length - 1;
+    if ((perfect || last) && b.mode === 'slash') {
       b.mode = 'stagger';
-      b.timer = CFG.staggerTime;
+      b.timer = perfect ? CFG.staggerTime : CFG.lastParryOpening;
       b.slash = null;
-      ev.push({ type: 'stagger' });
+      ev.push({ type: 'stagger', reason: perfect ? 'perfect' : 'last' });
     }
     return;
   }
   if (inWindow) ev.push({ type: 'wrongdir', dir: sl.dir, guard: p.guardDir });
   damage(st, ev, 'slash');
+}
+
+function dodged(st, ev, kind) {
+  const b = st.boss;
+  ev.push({ type: 'dodge', kind });
+  b.mode = 'stagger';
+  b.timer = CFG.dodgeOpening;
+  b.slash = null;
+  ev.push({ type: 'stagger', reason: 'dodge' });
 }
 
 function damage(st, ev, kind) {

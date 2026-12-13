@@ -16,7 +16,7 @@ renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x0e0f18);
 scene.fog = new THREE.Fog(0x0e0f18, 14, 34);
-const camera = new THREE.PerspectiveCamera(55, 1, 0.1, 100);
+const camera = new THREE.PerspectiveCamera(50, 1, 0.1, 100);
 
 scene.add(new THREE.HemisphereLight(0xaab4ff, 0x30303c, 1.6));
 const sun = new THREE.DirectionalLight(0xfff0e0, 2.4);
@@ -49,44 +49,204 @@ const GLOW = (() => {
 })();
 const glowMat = (color, opacity = 1) => new THREE.SpriteMaterial({ map: GLOW, color, transparent: true, opacity, blending: THREE.AdditiveBlending, depthWrite: false });
 
-function makeSword(len, color) {
+/* ---------- 사무라이 모델 (기본 도형 조합) ---------- */
+const M = (color, o = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.65, metalness: 0.05, emissive: 0x000000, ...o });
+const put = (parent, geo, mat, x = 0, y = 0, z = 0, rot = null, scale = null) => {
+  const m = new THREE.Mesh(geo, mat);
+  m.position.set(x, y, z);
+  if (rot) m.rotation.set(rot[0], rot[1], rot[2]);
+  if (scale) m.scale.set(scale[0], scale[1], scale[2]);
+  parent.add(m);
+  return m;
+};
+const steel = () => M(0xdfe6f0, { roughness: 0.22, metalness: 0.85 });
+const GOLD = () => M(0xd4a62a, { roughness: 0.35, metalness: 0.8 });
+
+// 카타나: 피벗 = 쥔 손 위치. 칼날은 +y, 손잡이는 -y.
+function makeSword(len, { wrap = 0x1a1a22, guard = GOLD() } = {}) {
   const pivot = new THREE.Group();
-  const mat = new THREE.MeshStandardMaterial({ color, emissive: 0x000000, roughness: 0.35, metalness: 0.6 });
-  const blade = new THREE.Mesh(new THREE.BoxGeometry(0.08, len, 0.05), mat);
-  blade.position.y = len / 2;
-  pivot.add(blade);
+  const bladeMat = steel();
+  bladeMat.emissive = new THREE.Color(0x000000);
+  put(pivot, new THREE.BoxGeometry(0.07, len - 0.12, 0.02), bladeMat, 0, 0.12 + (len - 0.12) / 2, 0); // 칼날
+  put(pivot, new THREE.BoxGeometry(0.052, 0.02, 0.016), steel(), 0, len, 0); // 칼끝 쪽 각
+  put(pivot, new THREE.BoxGeometry(0.008, len - 0.14, 0.018), M(0xffffff, { roughness: 0.1, metalness: 1 }), 0.018, 0.12 + (len - 0.12) / 2, 0); // 날 선
+  put(pivot, new THREE.CylinderGeometry(0.1, 0.1, 0.02, 20), guard, 0, 0.12, 0); // 날밑(츠바)
+  put(pivot, new THREE.CylinderGeometry(0.028, 0.028, 0.3, 10), M(wrap, { roughness: 0.9 }), 0, -0.04, 0); // 손잡이(츠카)
+  put(pivot, new THREE.SphereGeometry(0.036, 10, 8), guard, 0, -0.2, 0); // 끝(카시라)
   const tip = new THREE.Object3D();
   tip.position.y = len;
   pivot.add(tip);
-  return { pivot, mat, tip, len };
+  return { pivot, mat: bladeMat, tip, len };
 }
 
-function makeFighter({ color, radius, length, swordLen, swordColor, handY, handZ }) {
+// 팔(어깨→팔꿈치→손): 두 개의 늘어나는 원기둥
+function makeArm(parent, mat, r) {
+  const g = new THREE.CylinderGeometry(r, r * 0.85, 1, 8);
+  const upper = new THREE.Mesh(g, mat);
+  const lower = new THREE.Mesh(g, mat);
+  parent.add(upper, lower);
+  return { upper, lower };
+}
+
+function finish(root, rig, squash, sword, mats, shoulders, sleeveMat, sleeveR) {
+  squash.parent === rig || rig.add(squash);
+  rig.add(sword.pivot);
+  const arms = shoulders.map(() => makeArm(rig, sleeveMat, sleeveR));
+  scene.add(root);
+  return { root, rig, squash, sword, mats, shoulders, arms };
+}
+
+function makeSamurai() {
   const root = new THREE.Group(); // lookAt으로 상대를 향함 (+z가 정면)
   const rig = new THREE.Group();
+  const sq = new THREE.Group(); // 몸통·다리 (무너질 때 웅크림)
   root.add(rig);
-  const bodyMat = new THREE.MeshStandardMaterial({ color, roughness: 0.6, emissive: 0x000000 });
-  const body = new THREE.Mesh(new THREE.CapsuleGeometry(radius, length, 4, 16), bodyMat);
-  const bodyH = radius + length / 2;
-  body.position.y = bodyH;
-  rig.add(body);
-  const eye = new THREE.Mesh(new THREE.BoxGeometry(radius * 1.2, 0.1, 0.1), new THREE.MeshBasicMaterial({ color: 0xffffff }));
-  eye.position.set(0, bodyH + length * 0.35, radius * 0.95);
-  rig.add(eye);
-  const sword = makeSword(swordLen, swordColor);
-  sword.pivot.position.set(0, handY, handZ);
-  rig.add(sword.pivot);
-  scene.add(root);
-  return { root, rig, body, bodyMat, bodyH, sword };
+  rig.add(sq);
+  const kimono = M(0x2f4fb0);
+  const hakama = M(0x1b2557);
+  const cream = M(0xe9dfc4);
+  const skin = M(0xe2b48c);
+  const hair = M(0x0d0d12);
+  const dark = M(0x15151c);
+  const mats = [kimono, hakama, cream, skin, hair, dark];
+
+  // 하카마(넓은 바지) + 발
+  put(sq, new THREE.CylinderGeometry(0.3, 0.44, 0.95, 18), hakama, 0, 0.5, 0);
+  for (const x of [-0.15, 0.15]) put(sq, new THREE.BoxGeometry(0.16, 0.07, 0.3), dark, x, 0.035, 0.08);
+  // 주름
+  for (const x of [-0.12, 0, 0.12]) put(sq, new THREE.BoxGeometry(0.012, 0.8, 0.012), M(0x0f1640), x * 2.4, 0.55, 0.385 - Math.abs(x) * 0.9);
+  // 몸통(기모노) + 오비 + 매듭
+  put(sq, new THREE.CylinderGeometry(0.29, 0.27, 0.62, 18), kimono, 0, 1.26, 0, null, [1.12, 1, 0.86]);
+  put(sq, new THREE.CylinderGeometry(0.295, 0.295, 0.14, 18), cream, 0, 0.97, 0, null, [1.12, 1, 0.86]);
+  put(sq, new THREE.BoxGeometry(0.16, 0.12, 0.07), cream, 0, 0.97, -0.26);
+  // 옷깃(V)
+  for (const s of [-1, 1]) put(sq, new THREE.BoxGeometry(0.06, 0.4, 0.02), M(0xffffff), s * 0.07, 1.4, 0.245, [0, 0, -s * 0.38]);
+  // 어깨 장식(가미시모 느낌) + 가문 문양
+  for (const s of [-1, 1]) put(sq, new THREE.BoxGeometry(0.36, 0.05, 0.24), kimono, s * 0.31, 1.52, 0, [0, 0, -s * 0.28]);
+  put(sq, new THREE.CylinderGeometry(0.045, 0.045, 0.01, 16), cream, 0, 1.42, 0.245, [Math.PI / 2, 0, 0]);
+  // 목·머리
+  put(sq, new THREE.CylinderGeometry(0.065, 0.075, 0.1, 10), skin, 0, 1.6, 0);
+  put(sq, new THREE.SphereGeometry(0.14, 20, 16), skin, 0, 1.73, 0.01, null, [0.95, 1.05, 1]);
+  put(sq, new THREE.SphereGeometry(0.152, 20, 12, 0, Math.PI * 2, 0, Math.PI * 0.55), hair, 0, 1.745, -0.012); // 머리카락
+  put(sq, new THREE.CylinderGeometry(0.03, 0.04, 0.12, 8), hair, 0, 1.9, -0.07, [-0.5, 0, 0]); // 상투
+  put(sq, new THREE.SphereGeometry(0.04, 10, 8), hair, 0, 1.96, -0.11);
+  put(sq, new THREE.TorusGeometry(0.146, 0.016, 8, 24), M(0xf4f4f4), 0, 1.775, 0, [Math.PI / 2, 0, 0]); // 하치마키
+  put(sq, new THREE.BoxGeometry(0.05, 0.16, 0.012), M(0xf4f4f4), 0.05, 1.7, -0.16, [0.25, 0, 0.2]); // 묶은 끝
+  put(sq, new THREE.BoxGeometry(0.05, 0.15, 0.012), M(0xf4f4f4), -0.04, 1.7, -0.16, [0.25, 0, -0.15]);
+  for (const s of [-1, 1]) {
+    put(sq, new THREE.BoxGeometry(0.04, 0.016, 0.02), dark, s * 0.052, 1.735, 0.14); // 눈
+    put(sq, new THREE.BoxGeometry(0.055, 0.012, 0.02), hair, s * 0.052, 1.765, 0.138, [0, 0, s * 0.18]); // 눈썹
+  }
+  // 허리의 칼집(사야): 왼쪽 허리, 뒤로 뻗음
+  const saya = new THREE.Group();
+  saya.position.set(0.3, 0.98, -0.02);
+  saya.rotation.x = -1.25;
+  put(saya, new THREE.BoxGeometry(0.05, 0.95, 0.045), M(0x101018, { roughness: 0.4, metalness: 0.2 }), 0, 0.2, 0);
+  put(saya, new THREE.BoxGeometry(0.056, 0.05, 0.05), GOLD(), 0, 0.68, 0);
+  sq.add(saya);
+
+  const sword = makeSword(1.3);
+  sword.pivot.position.set(0, 0.95, 0.55);
+  const f = finish(root, rig, sq, sword, mats, [{ x: 0.3, y: 1.48, z: 0, side: 1 }, { x: -0.3, y: 1.48, z: 0, side: -1 }], kimono, 0.075);
+  return f;
 }
 
-const player = makeFighter({ color: 0x4aa3ff, radius: 0.4, length: 1.0, swordLen: 1.3, swordColor: 0xdde6ff, handY: 0.9, handZ: 0.55 });
-const boss = makeFighter({ color: 0xb03040, radius: 0.55, length: 1.3, swordLen: 1.9, swordColor: 0xcfd3e0, handY: 1.4, handZ: 0.5 });
-const hat = new THREE.Mesh(new THREE.ConeGeometry(0.85, 0.5, 20), new THREE.MeshStandardMaterial({ color: 0x2a2024 }));
-hat.position.y = 2.55;
-boss.rig.add(hat);
+function makeWarlord() {
+  const root = new THREE.Group();
+  const rig = new THREE.Group();
+  const sq = new THREE.Group();
+  root.add(rig);
+  rig.add(sq);
+  const red = M(0x9c1c28, { roughness: 0.45, metalness: 0.15 }); // 붉은 옻칠 갑옷
+  const black = M(0x17141a, { roughness: 0.4, metalness: 0.25 });
+  const cloth = M(0x2a1620);
+  const bone = M(0xeee6d0);
+  const mats = [red, black, cloth, bone];
+  const gold = GOLD();
+
+  // 다리: 하이다테(허벅지 갑옷) + 정강이
+  for (const s of [-1, 1]) {
+    put(sq, new THREE.CylinderGeometry(0.17, 0.14, 0.95, 10), cloth, s * 0.2, 0.5, 0);
+    put(sq, new THREE.CylinderGeometry(0.18, 0.16, 0.42, 10), black, s * 0.2, 0.3, 0.02); // 정강이 보호대
+    put(sq, new THREE.BoxGeometry(0.2, 0.08, 0.34), black, s * 0.2, 0.04, 0.08);
+  }
+  // 쿠사즈리(허리 아래 늘어진 판)
+  for (let i = 0; i < 10; i++) {
+    const a = (i / 10) * Math.PI * 2;
+    put(sq, new THREE.BoxGeometry(0.22, 0.4, 0.035), i % 2 ? red : black, Math.sin(a) * 0.46, 0.98, Math.cos(a) * 0.4, [0.12, a, 0]);
+  }
+  // 도(흉갑): 붉은 몸체 + 가로 띠 + 금 문장
+  put(sq, new THREE.CylinderGeometry(0.43, 0.37, 0.78, 20), red, 0, 1.55, 0, null, [1.1, 1, 0.88]);
+  for (let i = 0; i < 5; i++) put(sq, new THREE.CylinderGeometry(0.435 - i * 0.014, 0.435 - i * 0.014, 0.03, 20), i % 2 ? gold : black, 0, 1.25 + i * 0.15, 0, null, [1.1, 1, 0.88]);
+  put(sq, new THREE.CylinderGeometry(0.1, 0.1, 0.02, 20), gold, 0, 1.66, 0.38, [Math.PI / 2, 0, 0]);
+  put(sq, new THREE.CylinderGeometry(0.055, 0.055, 0.025, 20), black, 0, 1.66, 0.385, [Math.PI / 2, 0, 0]);
+  // 소데(어깨 판): 3단
+  for (const s of [-1, 1]) {
+    for (let i = 0; i < 3; i++) put(sq, new THREE.BoxGeometry(0.5 - i * 0.03, 0.07, 0.38), i % 2 ? black : red, s * (0.55 + i * 0.03), 1.93 - i * 0.09, 0, [0, 0, -s * (0.4 + i * 0.07)]);
+  }
+  // 목 보호대 + 얼굴 가면(멘포)
+  put(sq, new THREE.CylinderGeometry(0.2, 0.26, 0.14, 16), black, 0, 2.0, 0);
+  put(sq, new THREE.SphereGeometry(0.185, 20, 16), M(0x3a0e16, { roughness: 0.45 }), 0, 2.13, 0.02);
+  for (const s of [-1, 1]) {
+    put(sq, new THREE.BoxGeometry(0.085, 0.024, 0.03), M(0xffd24a, { emissive: 0xff9a00, emissiveIntensity: 1.2 }), s * 0.075, 2.17, 0.17, [0, 0, -s * 0.35]); // 눈
+    put(sq, new THREE.ConeGeometry(0.014, 0.06, 6), bone, s * 0.06, 2.06, 0.17, [Math.PI, 0, 0]); // 송곳니
+  }
+  put(sq, new THREE.BoxGeometry(0.19, 0.018, 0.04), black, 0, 2.085, 0.175); // 입
+  // 투구(카부토) + 시코로 + 마에다테(금 초승달)
+  put(sq, new THREE.SphereGeometry(0.235, 20, 12, 0, Math.PI * 2, 0, Math.PI * 0.5), black, 0, 2.2, 0);
+  for (let i = 0; i < 3; i++) put(sq, new THREE.CylinderGeometry(0.28 + i * 0.07, 0.24 + i * 0.07, 0.07, 20), i % 2 ? black : red, 0, 2.16 - i * 0.07, -0.04 - i * 0.02);
+  put(sq, new THREE.BoxGeometry(0.05, 0.08, 0.3), gold, 0, 2.33, 0.04); // 투구 중앙 장식
+  const crest = put(sq, new THREE.TorusGeometry(0.3, 0.03, 8, 28, Math.PI * 1.15), gold, 0, 2.5, 0.2, [0, 0, Math.PI * 0.925]);
+  crest.scale.set(1, 1.15, 1);
+
+  // 허리의 칼집
+  const saya = new THREE.Group();
+  saya.position.set(0.42, 1.0, -0.02);
+  saya.rotation.x = -1.2;
+  put(saya, new THREE.BoxGeometry(0.06, 1.1, 0.055), black, 0, 0.25, 0);
+  put(saya, new THREE.BoxGeometry(0.068, 0.06, 0.062), gold, 0, 0.78, 0);
+  sq.add(saya);
+
+  const sword = makeSword(1.9, { wrap: 0x5a0f1a });
+  sword.pivot.position.set(0, 1.4, 0.5);
+  return finish(root, rig, sq, sword, mats, [{ x: 0.52, y: 1.83, z: 0, side: 1 }, { x: -0.52, y: 1.83, z: 0, side: -1 }], red, 0.095);
+}
+
+const _dir = new THREE.Vector3();
+const _h = [new THREE.Vector3(), new THREE.Vector3()];
+const _s = new THREE.Vector3();
+const _e = new THREE.Vector3();
+const _d = new THREE.Vector3();
+const Y_AXIS = new THREE.Vector3(0, 1, 0);
+function stretch(mesh, from, to) {
+  _d.subVectors(to, from);
+  const len = _d.length() || 0.001;
+  mesh.position.copy(from).addScaledVector(_d, 0.5);
+  mesh.scale.set(1, len, 1);
+  mesh.quaternion.setFromUnitVectors(Y_AXIS, _d.multiplyScalar(1 / len));
+}
+// 두 손이 칼 손잡이를 따라가게 팔을 다시 그린다
+function updateArms(f) {
+  const sw = f.sword.pivot;
+  _dir.set(0, 1, 0).applyEuler(sw.rotation);
+  _h[0].copy(sw.position).addScaledVector(_dir, 0.03);
+  _h[1].copy(sw.position).addScaledVector(_dir, -0.1);
+  f.shoulders.forEach((sh, i) => {
+    _s.set(sh.x, sh.y * f.squash.scale.y, sh.z);
+    _e.copy(_s).lerp(_h[i], 0.5);
+    _e.x += sh.side * 0.13;
+    _e.y -= 0.12;
+    stretch(f.arms[i].upper, _s, _e);
+    stretch(f.arms[i].lower, _e, _h[i]);
+  });
+}
+const setGlow = (f, hex, k) => { for (const m of f.mats) { m.emissive.setHex(hex); m.emissiveIntensity = k; } };
+
+const player = makeSamurai();
+const boss = makeWarlord();
 const glint = new THREE.Sprite(glowMat(0xffffff, 0));
 scene.add(glint);
+
 // 찌르기 경로 표시 (방향 고정 후)
 const thrustLine = new THREE.Mesh(new THREE.PlaneGeometry(CFG.thrustWidth * 2, CFG.thrustReach), new THREE.MeshBasicMaterial({ color: 0xff2a3a, transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide }));
 thrustLine.rotation.x = -Math.PI / 2;
@@ -158,7 +318,7 @@ function updateParts(dt) {
     u.t += dt;
     if (u.ring) {
       const k = u.t / 0.3;
-      s.scale.setScalar((1 + k * 10) * u.size);
+      s.scale.setScalar((1 + k * 5) * u.size);
       s.material.opacity = 1 - k;
       s.quaternion.copy(camera.quaternion);
       if (k >= 1) { scene.remove(s); s.geometry.dispose(); s.material.dispose(); parts.splice(i, 1); }
@@ -263,7 +423,7 @@ function handle(events) {
         if (P) stats.perfects++;
         break;
       }
-      case 'stagger': setTimeout(() => ui.msg('반격 기회!', 'gold', 600), 380); break;
+      case 'stagger': setTimeout(() => ui.msg(e.reason === 'dodge' ? '회피 성공 — 반격!' : '반격 기회!', 'gold', 800), e.reason === 'dodge' ? 450 : 380); break;
       case 'wrongdir': ui.msg('방향 틀림', 'warn', 600); break;
       case 'hit':
         ui.setDanger(null);
@@ -329,7 +489,7 @@ function handle(events) {
         ui.setDanger(null);
         sfx.death();
         // 칼이 손에서 튕겨 나간다
-        const s = makeSword(1.3, 0xdde6ff);
+        const s = makeSword(1.3);
         player.sword.pivot.getWorldPosition(s.pivot.position);
         s.pivot.userData = { v: new THREE.Vector3((Math.random() - 0.5) * 3, 5, (Math.random() - 0.5) * 3), spin: 14 };
         scene.add(s.pivot);
@@ -348,13 +508,13 @@ function handle(events) {
 }
 
 /* ---------- 렌더 동기화 ---------- */
-const CAM_BACK = 6.2;
-const CAM_SIDE = 1.5; // 어깨 너머 오프셋 (보스가 가려지지 않게)
-const CAM_UP = 4.0;
+const CAM_BACK = 4.9;
+const CAM_SIDE = 2.1; // 어깨 너머 오프셋 (보스가 가려지지 않게)
+const CAM_UP = 3.0;
 const camBase = new THREE.Vector3(0, CAM_UP, 11);
 const look = new THREE.Vector3();
 const bossPos = new THREE.Vector3(0, 0, -3);
-let baseFov = 55;
+let baseFov = 50;
 let camInit = false;
 
 function syncVisuals(dt) {
@@ -436,8 +596,7 @@ function syncVisuals(dt) {
   // 몸: 경직·붕괴·2막·쓰러짐
   const broken = b.mode === 'broken' || b.mode === 'rise';
   const sy = broken ? 0.72 : 1;
-  boss.body.scale.y = damp(boss.body.scale.y, sy, 10, dt);
-  boss.body.position.y = boss.bodyH * boss.body.scale.y;
+  boss.squash.scale.y = damp(boss.squash.scale.y, sy, 10, dt);
   let lean = b.mode === 'stagger' ? -0.3 : 0;
   if (sl?.kind === 'thrust') lean = sl.t < sl.windup ? -0.2 : 0.25;
   if (sl?.kind === 'sweep') lean = sl.t < sl.windup ? 0.15 : -0.1;
@@ -445,11 +604,13 @@ function syncVisuals(dt) {
   if (bossDownT >= 0) { bossDownT += dt; lean = -1.45 * easeOutBounce(Math.min(1, bossDownT / 0.9)); } // 뒤로 쓰러짐
   boss.rig.rotation.x = damp(boss.rig.rotation.x, lean, bossDownT >= 0 ? 60 : 14, dt);
   bossFlash = Math.max(0, bossFlash - dt);
-  if (bossFlash > 0) { boss.bodyMat.emissive.setHex(0xffffff); boss.bodyMat.emissiveIntensity = 0.8; }
-  else if (broken) { boss.bodyMat.emissive.setHex(0xffd000); boss.bodyMat.emissiveIntensity = 0.4 + 0.3 * Math.sin(duel.time * 14); }
-  else if (danger) { boss.bodyMat.emissive.setHex(0xff1020); boss.bodyMat.emissiveIntensity = 0.35 + 0.25 * Math.sin(duel.time * 30); }
-  else if (b.stage === 2) { boss.bodyMat.emissive.setHex(0x800010); boss.bodyMat.emissiveIntensity = 0.3; }
-  else boss.bodyMat.emissiveIntensity = 0;
+  if (bossFlash > 0) setGlow(boss, 0xffffff, 0.8);
+  else if (broken) setGlow(boss, 0xffd000, 0.4 + 0.3 * Math.sin(duel.time * 14));
+  else if (danger) setGlow(boss, 0xff1020, 0.35 + 0.25 * Math.sin(duel.time * 30));
+  else if (b.stage === 2) setGlow(boss, 0x800010, 0.3);
+  else setGlow(boss, 0x000000, 0);
+  updateArms(boss);
+  updateArms(player);
 
   // 바닥 경고: 찌르기 경로 / 휘두르기 범위
   const showLine = sl?.kind === 'thrust' && sl.lock && sl.t < sl.windup + 0.1;
@@ -471,7 +632,7 @@ function syncVisuals(dt) {
   camBase.x = damp(camBase.x, tx, 9, dt);
   camBase.z = damp(camBase.z, tz, 9, dt);
   camera.position.set(camBase.x + (Math.random() - 0.5) * shake, CAM_UP + (Math.random() - 0.5) * shake, camBase.z);
-  look.set(p.x + dx * 0.8, 1.1, p.z + dz * 0.8);
+  look.set(p.x + dx * 0.85 - fz * -0.0, 1.25, p.z + dz * 0.85);
   camera.lookAt(look);
   camera.fov = baseFov - punch;
   camera.updateProjectionMatrix();
@@ -493,7 +654,7 @@ function resize() {
   const h = window.innerHeight;
   renderer.setSize(w, h, false);
   camera.aspect = w / h;
-  baseFov = w / h < 1 ? 78 : 55;
+  baseFov = w / h < 1 ? 78 : 50;
 }
 window.addEventListener('resize', resize);
 resize();

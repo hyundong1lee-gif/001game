@@ -33,6 +33,7 @@ test('방향과 타이밍이 맞으면 패링 + 자세 증가', () => {
   const pr = ev.find((e) => e.type === 'parry');
   assert.ok(pr && !pr.perfect);
   assert.equal(Math.round(st.boss.posture), CFG.parryPosture);
+  assert.equal(st.boss.mode, 'stagger'); // 콤보의 마지막 패링 뒤에는 틈이 생긴다
   assert.equal(st.player.hp, CFG.maxHp);
 });
 
@@ -96,6 +97,33 @@ test('하단 휘두르기: 막을 수 없고 뒤로 물러나면 피한다', () 
   for (let i = 0; i < 120 && !ev.some((e) => RESOLVE.includes(e.type)); i++) ev.push(...stepDuel(b, { ...IDLE, move: { x: 0, y: -1 } }, H));
   assert.ok(has(ev, 'dodge'));
   assert.equal(b.player.hp, CFG.maxHp);
+  assert.equal(b.boss.mode, 'stagger'); // 회피 성공 → 반격 기회
+  const before = b.boss.posture;
+  run(b, 1.2, { ...IDLE, move: { x: 0, y: 1 } }); // 다가가서
+  assert.equal(b.boss.mode, 'stagger');
+  run(b, 0.05, { ...IDLE, attackPressed: true });
+  run(b, CFG.attackTime, IDLE); // 반격
+  assert.ok(b.boss.posture - before >= CFG.openingPosture - 0.01);
+});
+
+test('위험 공격 준비 중에는 이동이 빨라진다', () => {
+  const dist = (st) => Math.hypot(st.player.x - st.boss.x, st.player.z - st.boss.z);
+  const a = createDuel(); a.boss.patIdx = 2; stepUntil(a, (e) => e.type === 'windup');
+  const a0 = dist(a); run(a, 0.3, { ...IDLE, move: { x: 0, y: -1 } });
+  const b = createDuel(); b.boss.timer = 99; run(b, 0.3); // 준비 동작이 아닌 상태
+  const b0 = dist(b); run(b, 0.3, { ...IDLE, move: { x: 0, y: -1 } });
+  assert.ok(dist(a) - a0 > (dist(b) - b0) * 1.4);
+});
+
+test('이동하면서 패링할 수 있다', () => {
+  const st = createDuel();
+  const { hit: w } = stepUntil(st, (e) => e.type === 'windup');
+  const x0 = st.player.x;
+  while (st.boss.slash.t < w.windup - 0.1) stepDuel(st, { ...IDLE, move: { x: 1, y: 0 } }, H);
+  const ev = stepDuel(st, { ...IDLE, move: { x: 1, y: 0 }, aim: w.dir, guardPressed: true }, H);
+  for (let i = 0; i < 40 && !ev.some((e) => e.type === 'parry'); i++) ev.push(...stepDuel(st, { ...IDLE, move: { x: 1, y: 0 } }, H));
+  assert.ok(has(ev, 'parry'));
+  assert.ok(Math.abs(st.player.x - x0) > 0.5); // 방어 중에도 계속 움직였다
 });
 
 test('찌르기: 방향 고정 후 옆으로 움직이면 피한다', () => {
@@ -103,7 +131,7 @@ test('찌르기: 방향 고정 후 옆으로 움직이면 피한다', () => {
   const a = mk();
   const w = stepUntil(a, (e) => e.type === 'windup');
   assert.equal(w.hit.kind, 'thrust');
-  const ev = run(a, 1.2);
+  const ev = run(a, 1.6);
   assert.ok(has(ev, 'hit'));
 
   const b = mk();
@@ -118,8 +146,11 @@ test('쉬는 보스를 계속 때리면 튕겨내고 반격한다', () => {
   st.boss.timer = 99;
   run(st, 1.6, { ...IDLE, move: { x: 0, y: 1 } }); // 다가가기
   const ev = [];
-  for (let i = 0; i < 3; i++) ev.push(...run(st, CFG.attackTime + 0.05, { ...IDLE, attackPressed: true }));
-  assert.equal(ev.filter((e) => e.type === 'attackhit').length, 2);
+  for (let i = 0; i < CFG.greedLimit; i++) {
+    ev.push(...stepDuel(st, { ...IDLE, attackPressed: true }, H));
+    ev.push(...run(st, CFG.attackTime + 0.05));
+  }
+  assert.equal(ev.filter((e) => e.type === 'attackhit').length, CFG.greedLimit - 1);
   assert.ok(has(ev, 'deflect'));
   assert.equal(st.boss.slash?.counter, true);
 });
