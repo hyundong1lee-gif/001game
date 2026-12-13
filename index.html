@@ -11,21 +11,30 @@
   <canvas id="c"></canvas>
 
   <div id="hud" hidden>
-    <div id="boss-box"><span>사무라이</span><div class="bar"><div id="posture-fill"></div></div><small>자세</small></div>
+    <div id="boss-box">
+      <div class="name">사무라이 <span id="boss-lives"></span></div>
+      <div class="bar"><div id="posture-fill"></div></div>
+      <small>자세</small>
+    </div>
     <div id="hp"></div>
+    <div id="tries"></div>
+    <div id="streak"></div>
+    <div id="danger" hidden><b>危</b><small></small></div>
     <div id="msg"></div>
+    <div id="deathmark">死</div>
     <button id="open-menu" type="button">☰</button>
     <div id="flash"></div>
+    <div id="white"></div>
   </div>
 
   <div id="controls" hidden>
     <div id="stick-zone"></div>
     <div id="stick-base"><div id="stick-knob"></div></div>
+    <button id="attack-btn" type="button">공격</button>
     <div id="pads">
-      <button class="dirbtn" data-d="up" type="button">▲</button>
-      <button class="dirbtn" data-d="left" type="button">◀</button>
-      <button class="dirbtn" data-d="right" type="button">▶</button>
-      <button id="strike-btn" type="button" hidden>일격</button>
+      <button class="dirbtn" data-d="up" type="button"><span class="ring"></span>▲</button>
+      <button class="dirbtn" data-d="left" type="button"><span class="ring"></span>◀</button>
+      <button class="dirbtn" data-d="right" type="button"><span class="ring"></span>▶</button>
     </div>
   </div>
 
@@ -33,16 +42,22 @@
     <div class="panel">
       <h1>사무라이 결투</h1>
       <p id="touch-warn" hidden>이 게임은 터치 화면(폰·태블릿)에서만 플레이할 수 있습니다.</p>
-      <p class="help">
-        <b>왼쪽 화면</b>을 누르고 끌면 이동.<br />
-        보스가 베는 방향(<b>▲ ◀ ▶</b>)에 맞춰 오른쪽 버튼을 <b>타이밍에 맞게</b> 누르면 패링.<br />
-        패링으로 자세 게이지를 채우면 <b>일격</b> 버튼이 나타납니다. 세 대 맞으면 쓰러집니다.<br />
-        가로 화면 + 전체화면을 권장합니다.
-      </p>
-      <div class="row">
-        <button id="start" type="button">결투 시작</button>
-        <button id="fs" type="button">전체화면</button>
-      </div>
+      <ul class="help">
+        <li><b>왼쪽 화면</b>을 끌어서 이동</li>
+        <li>보스 공격 방향의 <b>▲ ◀ ▶</b>를 링이 버튼에 닿는 순간 누르면 패링 (딱 맞추면 <b>완벽 패링</b>)</li>
+        <li><b>危</b> 표시 공격은 막을 수 없다: 휘두르기는 <b>뒤로</b>, 찌르기는 <b>옆으로</b> 피하기</li>
+        <li><b>공격</b>으로 자세를 깎고, 자세가 무너지면 <b>일격</b>. 보스는 두 번 쓰러뜨려야 한다</li>
+        <li>쉬는 보스를 욕심내서 계속 때리면 튕겨내고 반격한다</li>
+      </ul>
+      <div class="row"><button id="start" type="button">결투 시작</button></div>
+    </div>
+  </section>
+
+  <section id="rotate">
+    <div>
+      <div class="phone">📱</div>
+      <p>가로 화면으로 돌려주세요</p>
+      <button id="rotate-btn" type="button">가로 모드로 전환</button>
     </div>
   </section>
 
