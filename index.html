@@ -3,18 +3,52 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
-  <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="mobile-web-app-capable" content="yes" />
-  <meta name="theme-color" content="#1d1d28" />
-  <title>001game</title>
-  <style>
-    html, body { margin: 0; height: 100%; background: #1d1d28; overflow: hidden; }
-    body { touch-action: none; -webkit-user-select: none; user-select: none; }
-    #game { width: 100vw; height: 100vh; height: 100dvh; }
-  </style>
+  <meta name="theme-color" content="#0e0f18" />
+  <title>사무라이 결투</title>
 </head>
 <body>
-  <div id="game"></div>
+  <canvas id="c"></canvas>
+
+  <div id="hud" hidden>
+    <div id="boss-box"><span>사무라이</span><div class="bar"><div id="posture-fill"></div></div><small>자세</small></div>
+    <div id="hp"></div>
+    <div id="dirs"><i data-d="left">◀</i><i data-d="up">▲</i><i data-d="right">▶</i></div>
+    <div id="msg"></div>
+    <button id="open-check" type="button">🎮</button>
+    <div id="flash"></div>
+  </div>
+
+  <section id="check">
+    <div class="panel">
+      <h1>게임패드 확인</h1>
+      <p id="pad-status" class="status"></p>
+      <div class="cols">
+        <div class="col">
+          <div class="sticks">
+            <div class="stick"><div class="dot" id="dot-l"></div><span>L 이동</span></div>
+            <div class="stick"><div class="dot" id="dot-r"></div><span>R 조준</span></div>
+          </div>
+          <p class="aim">조준 방향 <b id="aim-text">없음</b></p>
+          <div id="axes"></div>
+        </div>
+        <div class="col">
+          <div id="btns"></div>
+          <p class="acts"><span id="act-guard">방어 (A·LB·RB)</span><span id="act-strike">일격 (X·Y·RT)</span></p>
+        </div>
+      </div>
+      <p class="help">
+        오른쪽 스틱으로 <b>위/왼쪽/오른쪽</b>을 맞추고 보스의 칼이 닿는 순간 <b>방어</b>를 누르면 패링.
+        패링으로 자세 게이지를 채우면 <b>일격</b>. 시작 = Start 버튼, 메뉴 = Back 버튼.<br />
+        키보드: WASD 이동 · 방향키(↑←→) 조준 · Space 방어 · J 일격 · Enter 시작 · Esc 메뉴
+      </p>
+      <div class="row">
+        <button id="start" type="button">결투 시작</button>
+        <button id="fs" type="button">전체화면</button>
+      </div>
+    </div>
+  </section>
+
   <script type="module" src="./src/main.js"></script>
 </body>
 </html>

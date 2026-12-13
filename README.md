@@ -1,7 +1,8 @@
-# 001game
+# 사무라이 결투
 
-Phaser 4 + Vite 기반 모바일 웹 게임 (현재 테스트 화면)
+three.js 3D 사무라이 보스 1대1 결투 (폰 Chrome + 게임패드). 설계는 [docs/game-design.md](docs/game-design.md).
 
-- 로컬 실행: `npm install` → `npm run dev`
+- 실행: `npm install` → `npm run dev`
+- 테스트: `npm test` (결투 규칙)
 - 배포: `main`에 push하면 GitHub Actions가 GitHub Pages로 자동 배포
-- `.claude/skills/`: [awesome-gamedev-agent-skills](https://github.com/gamedev-skills/awesome-gamedev-agent-skills)에서 가져온 router, phaser-core, phaser-arcade-physics (Apache-2.0)
+- `.claude/skills/`: [awesome-gamedev-agent-skills](https://github.com/gamedev-skills/awesome-gamedev-agent-skills)에서 가져온 router, threejs-scene-setup, threejs-materials-lighting (Apache-2.0)
