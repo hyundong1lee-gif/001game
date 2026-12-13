@@ -1,6 +1,6 @@
 # 사무라이 결투
 
-three.js 3D 사무라이 보스 1대1 결투 (폰 Chrome + 게임패드). 설계는 [docs/game-design.md](docs/game-design.md).
+three.js 3D 사무라이 보스 1대1 결투 (폰·태블릿 터치 전용). 설계는 [docs/game-design.md](docs/game-design.md).
 
 - 실행: `npm install` → `npm run dev`
 - 테스트: `npm test` (결투 규칙)

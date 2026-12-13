@@ -1,81 +1,88 @@
-// 입력: 게임패드(표준 매핑) + 키보드 보조. 매 프레임 poll()로 스냅샷을 얻는다.
+// 터치 입력: 왼쪽 화면 = 플로팅 가상 스틱(이동), 오른쪽 ◀ ▲ ▶ 버튼 = 방향 조준 + 방어(패링), 일격 버튼.
 
-const DEAD = 0.2;
-const AIM_MIN = 0.5;
-export const GUARD_BTNS = [0, 4, 5]; // A, LB, RB
-export const STRIKE_BTNS = [2, 3, 7]; // X, Y, RT
-const START_BTN = 9;
-const BACK_BTN = 8;
+const STICK_R = 60; // 스틱 최대 반경(px)
+const DEAD = 0.15;
 
-// 오른쪽 스틱 → 'up' | 'left' | 'right' | null (아래는 사용 안 함)
-export function classifyAim(x, y) {
-  if (Math.hypot(x, y) < AIM_MIN) return null;
-  const a = (Math.atan2(-y, x) * 180) / Math.PI; // 위 = 90°
-  if (Math.abs(a) <= 50) return 'right';
-  if (a > 50 && a < 130) return 'up';
-  if (Math.abs(a) >= 130) return 'left';
-  return null;
-}
-
-function deadzone(x, y) {
-  const m = Math.hypot(x, y);
-  if (m < DEAD) return { x: 0, y: 0 };
-  const k = Math.min(1, (m - DEAD) / (1 - DEAD)) / m;
-  return { x: x * k, y: y * k };
-}
+export const isTouchDevice = () => navigator.maxTouchPoints > 0 || 'ontouchstart' in window;
 
 export function createInput() {
-  const keys = new Set();
-  const taps = new Set();
-  let prev = [];
+  const zone = document.querySelector('#stick-zone');
+  const base = document.querySelector('#stick-base');
+  const knob = document.querySelector('#stick-knob');
+  const dirBtns = [...document.querySelectorAll('.dirbtn')];
+  const strikeBtn = document.querySelector('#strike-btn');
 
-  window.addEventListener('keydown', (e) => {
-    if (!keys.has(e.code)) taps.add(e.code);
-    keys.add(e.code);
-    if (e.code.startsWith('Arrow') || e.code === 'Space') e.preventDefault();
+  let stickId = null;
+  let origin = { x: 0, y: 0 };
+  let move = { x: 0, y: 0 };
+  const held = new Map(); // pointerId -> 방향
+  let tapAim = null;
+  let guardPressed = false;
+  let strikePressed = false;
+  let anyPressed = false;
+
+  window.addEventListener('contextmenu', (e) => e.preventDefault());
+  window.addEventListener('pointerdown', () => { anyPressed = true; }, true);
+
+  // 이동 스틱
+  zone.addEventListener('pointerdown', (e) => {
+    if (stickId !== null) return;
+    stickId = e.pointerId;
+    try { zone.setPointerCapture(e.pointerId); } catch { /* 합성 이벤트 */ }
+    origin = { x: e.clientX, y: e.clientY };
+    base.style.cssText = `left:${origin.x}px;top:${origin.y}px;display:block`;
+    knob.style.transform = 'translate(-50%,-50%)';
   });
-  window.addEventListener('keyup', (e) => keys.delete(e.code));
-  window.addEventListener('blur', () => keys.clear());
+  zone.addEventListener('pointermove', (e) => {
+    if (e.pointerId !== stickId) return;
+    let dx = e.clientX - origin.x;
+    let dy = e.clientY - origin.y;
+    const m = Math.hypot(dx, dy);
+    if (m > STICK_R) { dx *= STICK_R / m; dy *= STICK_R / m; }
+    knob.style.transform = `translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px))`;
+    const nx = dx / STICK_R;
+    const ny = -dy / STICK_R; // 위 = 보스 쪽
+    const mag = Math.hypot(nx, ny);
+    move = mag < DEAD ? { x: 0, y: 0 } : { x: nx, y: ny };
+  });
+  const endStick = (e) => {
+    if (e.pointerId !== stickId) return;
+    stickId = null;
+    move = { x: 0, y: 0 };
+    base.style.display = 'none';
+  };
+  zone.addEventListener('pointerup', endStick);
+  zone.addEventListener('pointercancel', endStick);
+
+  // 방향 버튼: 누르는 순간 그 방향으로 조준 + 방어
+  for (const btn of dirBtns) {
+    btn.addEventListener('pointerdown', (e) => {
+      try { btn.setPointerCapture(e.pointerId); } catch { /* 합성 이벤트 */ }
+      held.set(e.pointerId, btn.dataset.d);
+      tapAim = btn.dataset.d;
+      guardPressed = true;
+      btn.classList.add('down');
+    });
+    const up = (e) => { held.delete(e.pointerId); btn.classList.remove('down'); };
+    btn.addEventListener('pointerup', up);
+    btn.addEventListener('pointercancel', up);
+  }
+  strikeBtn.addEventListener('pointerdown', () => { strikePressed = true; });
 
   return {
     poll() {
-      const pads = navigator.getGamepads ? Array.from(navigator.getGamepads()) : [];
-      const pad = pads.find((p) => p && p.connected) || null;
-      const ax = pad ? pad.axes : [];
-      const lx = ax[0] || 0;
-      const ly = ax[1] || 0;
-      const rx = ax[2] || 0;
-      const ry = ax[3] || 0;
-      const btn = pad ? pad.buttons.map((b) => b.pressed) : [];
-      const edge = (list) => list.some((i) => btn[i] && !prev[i]);
-      const held = (list) => list.some((i) => btn[i]);
-      const k = (c) => keys.has(c);
-      const tap = (...cs) => cs.some((c) => taps.has(c));
-
-      let move = deadzone(lx, -ly); // 스틱 위 = +y = 보스 쪽
-      const kx = (k('KeyD') ? 1 : 0) - (k('KeyA') ? 1 : 0);
-      const ky = (k('KeyW') ? 1 : 0) - (k('KeyS') ? 1 : 0);
-      if (kx || ky) { const m = Math.hypot(kx, ky); move = { x: kx / m, y: ky / m }; }
-
-      let aim = classifyAim(rx, ry);
-      if (!aim) aim = k('ArrowUp') ? 'up' : k('ArrowLeft') ? 'left' : k('ArrowRight') ? 'right' : null;
-
+      const heldDirs = [...held.values()];
       const snap = {
-        pad: pad && { id: pad.id, mapping: pad.mapping, axes: Array.from(ax), buttons: btn },
         move,
-        aim,
-        rs: { x: rx, y: ry },
-        ls: { x: lx, y: ly },
-        guardPressed: edge(GUARD_BTNS) || tap('Space', 'KeyK'),
-        strikePressed: edge(STRIKE_BTNS) || tap('KeyJ'),
-        startPressed: edge([START_BTN]) || tap('Enter'),
-        backPressed: edge([BACK_BTN]) || tap('Escape'),
-        guardHeld: held(GUARD_BTNS) || k('Space') || k('KeyK'),
-        strikeHeld: held(STRIKE_BTNS) || k('KeyJ'),
-        anyPressed: btn.some((b, i) => b && !prev[i]) || taps.size > 0,
+        aim: heldDirs.length ? heldDirs[heldDirs.length - 1] : tapAim,
+        guardPressed,
+        strikePressed,
+        anyPressed,
       };
-      prev = btn;
-      taps.clear();
+      tapAim = null; // 한 프레임 안에 눌렀다 뗀 탭도 방향이 전달되도록 래치
+      guardPressed = false;
+      strikePressed = false;
+      anyPressed = false;
       return snap;
     },
   };

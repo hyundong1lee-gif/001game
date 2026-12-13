@@ -1,7 +1,7 @@
 import './style.css';
 import * as THREE from 'three';
 import { CFG, createDuel, stepDuel } from './rules/duel.js';
-import { createInput } from './input.js';
+import { createInput, isTouchDevice } from './input.js';
 import * as ui from './ui.js';
 
 // ?hint=0 이면 보스 공격 방향 표시(HUD)를 끈다. 칼 자세만 보고 판단하는 모드.
@@ -100,7 +100,7 @@ let shake = 0;
 /* ---------- 상태 ---------- */
 const input = createInput();
 let duel = createDuel();
-let mode = 'check'; // check | duel
+let mode = 'menu'; // menu | duel
 let endTimer = 0;
 const stats = { parries: 0, hits: 0, deaths: 0, wins: 0 };
 Object.assign(window, { renderer, __duel: () => duel, __stats: stats, __mode: () => mode });
@@ -109,15 +109,15 @@ function startDuel() {
   duel = createDuel();
   mode = 'duel';
   endTimer = 0;
-  ui.showCheck(false);
+  ui.showMenu(false);
   ui.setBossDir(null);
   ui.setHp(CFG.maxHp, CFG.maxHp);
   ui.setPosture(0, false);
   player.rig.rotation.x = 0;
 }
-function openCheck() { mode = 'check'; ui.showCheck(true); }
-ui.bind({ onStart: startDuel, onOpenCheck: openCheck });
-ui.showCheck(true);
+function openMenu() { mode = 'menu'; ui.showMenu(true); }
+ui.bind({ onStart: startDuel, onMenu: openMenu, touch: isTouchDevice() });
+ui.showMenu(true);
 
 function handle(events) {
   for (const e of events) {
@@ -136,7 +136,7 @@ function handle(events) {
         if (!e.absorbed) { ui.flash(); shake = Math.max(shake, 0.45); stats.hits++; }
         break;
       case 'miss': ui.setBossDir(null); break;
-      case 'break': ui.msg('일격! (X · Y · RT)', 'gold', 4500); break;
+      case 'break': ui.msg('일격! 버튼을 누르세요', 'gold', 4500); break;
       case 'recover': ui.msg('자세 회복', 'warn', 700); break;
       case 'dead': ui.msg('쓰러졌다', 'bad', 1100); stats.deaths++; break;
       case 'win': ui.msg('승리', 'gold', 2200); stats.wins++; break;
@@ -152,7 +152,7 @@ const camBase = new THREE.Vector3(0, 3, 11);
 const look = new THREE.Vector3();
 let camInit = false;
 
-function syncVisuals(dt, inp) {
+function syncVisuals(dt) {
   const p = duel.player;
   const b = duel.boss;
 
@@ -162,7 +162,8 @@ function syncVisuals(dt, inp) {
   boss.root.lookAt(p.x, 0, p.z);
 
   // 플레이어: 조준 방향으로 칼 자세, 피격 중 깜빡임, 사망 시 쓰러짐
-  follow(player.sword, PLAYER_POSE[p.aim ?? 'idle'], 22, dt);
+  const aimShown = duel.time - p.lastAimAt < 0.3 ? p.lastAim : null; // 탭 직후 잠깐 그 방향 유지
+  follow(player.sword, PLAYER_POSE[aimShown ?? 'idle'], 22, dt);
   const guarding = duel.time - p.guardAt < 0.2;
   player.sword.mat.emissive.setHex(guarding ? 0xffffff : 0x000000);
   player.sword.mat.emissiveIntensity = guarding ? 0.9 : 0;
@@ -220,7 +221,7 @@ function syncVisuals(dt, inp) {
     if (t >= 1) { scene.remove(s); s.geometry.dispose(); s.material.dispose(); sparks.splice(i, 1); }
   }
 
-  ui.setAim(p.aim);
+  ui.setAim(aimShown);
   ui.setHp(p.hp, CFG.maxHp);
   ui.setPosture(b.posture, broken);
 }
@@ -246,12 +247,7 @@ renderer.setAnimationLoop(() => {
   const dt = Math.min(Math.max(timer.getDelta(), 0), 0.1);
   const inp = input.poll();
 
-  if (mode === 'check') {
-    ui.updateCheck(inp);
-    if (inp.startPressed) startDuel();
-  } else if (inp.backPressed) {
-    openCheck();
-  } else {
+  if (mode === 'duel') {
     if (duel.phase === 'fight') {
       // 고정 간격으로 쪼개 판정을 일정하게 유지. 누름 입력은 첫 조각에만 준다.
       let left = dt;
@@ -267,9 +263,7 @@ renderer.setAnimationLoop(() => {
       const limit = duel.phase === 'dead' ? 1.2 : 2.5; // 바로 재도전
       if (endTimer > limit || (endTimer > 0.4 && inp.anyPressed)) startDuel();
     }
-    syncVisuals(dt, inp);
   }
-
-  if (mode === 'check') syncVisuals(dt, inp); // 확인 화면 뒤에서도 장면은 살아 있게
+  syncVisuals(dt); // 메뉴 뒤에서도 장면은 살아 있게
   renderer.render(scene, camera);
 });

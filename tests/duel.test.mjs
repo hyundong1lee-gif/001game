@@ -1,7 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createDuel, stepDuel, CFG } from '../src/rules/duel.js';
-import { classifyAim } from '../src/input.js';
 
 const H = 1 / 60;
 const IDLE = { move: { x: 0, y: 0 }, aim: null, guardPressed: false, strikePressed: false };
@@ -75,12 +74,4 @@ test('패링 5번 → 자세 붕괴 → 일격으로 승리', () => {
   const ev = stepDuel(st, { ...IDLE, strikePressed: true }, H);
   assert.ok(ev.some((e) => e.type === 'win'));
   assert.equal(st.phase, 'won');
-});
-
-test('오른쪽 스틱 방향 분류', () => {
-  assert.equal(classifyAim(0, -1), 'up');
-  assert.equal(classifyAim(-1, 0), 'left');
-  assert.equal(classifyAim(1, 0), 'right');
-  assert.equal(classifyAim(0, 1), null); // 아래는 없음
-  assert.equal(classifyAim(0.2, -0.2), null); // 데드존
 });

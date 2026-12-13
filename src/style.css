@@ -16,14 +16,9 @@ button:active { background: #343858; }
 #posture-fill { height: 100%; width: 0; background: linear-gradient(90deg, var(--amber), var(--red)); transition: width .12s; }
 #posture-fill.full { background: var(--gold); animation: pulse .35s infinite alternate; }
 @keyframes pulse { to { opacity: .45; } }
-#hp { position: absolute; left: 16px; bottom: 16px; display: flex; gap: 8px; }
+#hp { position: absolute; left: 16px; top: 14px; display: flex; gap: 8px; }
 #hp i { width: 22px; height: 22px; border-radius: 50%; background: var(--blue); box-shadow: 0 0 8px var(--blue); }
 #hp i.lost { background: #2a2c40; box-shadow: none; }
-#dirs { position: absolute; bottom: 16px; left: 50%; transform: translateX(-50%); display: flex; gap: 8px; }
-#dirs i { width: 46px; height: 46px; display: grid; place-items: center; font-style: normal; font-size: 20px; color: var(--dim);
-  border: 2px solid #3a3e60; border-radius: 10px; background: rgba(20,22,38,.6); }
-#dirs i.aim { background: rgba(74,163,255,.35); border-color: var(--blue); color: #fff; }
-#dirs i.boss { border-color: var(--amber); color: var(--amber); box-shadow: 0 0 12px var(--amber); }
 #msg { position: absolute; top: 38%; width: 100%; text-align: center; font-size: clamp(28px, 7vw, 60px); font-weight: 800;
   text-shadow: 0 2px 12px #000; opacity: 0; transition: opacity .15s; }
 #msg.on { opacity: 1; }
@@ -31,32 +26,33 @@ button:active { background: #343858; }
 #flash { position: absolute; inset: 0; background: radial-gradient(transparent 40%, rgba(255,40,60,.7)); opacity: 0; }
 #flash.on { animation: flash .35s ease-out; }
 @keyframes flash { from { opacity: 1; } to { opacity: 0; } }
-#open-check { position: absolute; top: 10px; right: 10px; pointer-events: auto; padding: 6px 12px; }
+#open-menu { position: absolute; top: 10px; right: 10px; pointer-events: auto; padding: 6px 12px; }
 
-/* 게임패드 확인 화면 */
-#check { position: fixed; inset: 0; background: rgba(8,9,16,.95); overflow: auto; touch-action: pan-y;
-  padding: max(10px, env(safe-area-inset-top)) max(10px, env(safe-area-inset-right)) 10px max(10px, env(safe-area-inset-left)); }
-.panel { max-width: 860px; margin: 0 auto; }
-h1 { margin: 4px 0 6px; font-size: 20px; }
-.status { margin: 0 0 8px; padding: 8px 10px; border-radius: 8px; background: #1b1d30; font-size: 14px; }
-.status.ok { color: var(--green); } .status.warn { color: var(--amber); }
-.cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; }
-.sticks { display: flex; gap: 16px; justify-content: center; }
-.stick { position: relative; width: 96px; height: 96px; border: 2px solid #4a4f78; border-radius: 50%; }
-.stick span { position: absolute; top: 100%; left: 0; right: 0; margin-top: 4px; text-align: center; font-size: 12px; color: var(--dim); }
-.dot { position: absolute; width: 16px; height: 16px; margin: -8px 0 0 -8px; left: 50%; top: 50%; border-radius: 50%; background: var(--blue); }
-.aim { margin: 28px 0 6px; text-align: center; font-size: 16px; } .aim b { color: var(--amber); font-size: 20px; }
-#axes { display: grid; gap: 4px; font-size: 12px; color: var(--dim); }
-#axes div { display: grid; grid-template-columns: 52px 1fr 44px; gap: 6px; align-items: center; }
-#axes .track { position: relative; height: 8px; background: #22243a; border-radius: 4px; }
-#axes .fill { position: absolute; top: 0; bottom: 0; background: var(--blue); border-radius: 4px; }
-#btns { display: grid; grid-template-columns: repeat(auto-fill, minmax(46px, 1fr)); gap: 5px; }
-#btns span { text-align: center; padding: 6px 0; font-size: 12px; border-radius: 6px; background: #1b1d30; color: var(--dim); }
-#btns span small { display: block; font-size: 9px; opacity: .6; }
-#btns span.on { background: var(--green); color: #04140a; }
-.acts { display: flex; gap: 8px; margin: 10px 0 0; font-size: 13px; }
-.acts span { flex: 1; text-align: center; padding: 8px 4px; border-radius: 8px; background: #1b1d30; color: var(--dim); }
-.acts span.on { background: var(--amber); color: #201400; font-weight: 700; }
-.help { font-size: 12px; line-height: 1.6; color: var(--dim); }
-.help b { color: var(--fg); }
-.row { display: flex; gap: 10px; margin: 8px 0 12px; } .row button:first-child { flex: 1; background: #2b4f86; border-color: var(--blue); font-weight: 700; }
+/* 터치 조작 */
+#controls { position: fixed; inset: 0; pointer-events: none; }
+#stick-zone { position: absolute; left: 0; top: 0; bottom: 0; width: 50%; pointer-events: auto; touch-action: none; }
+#stick-base { display: none; position: fixed; width: 120px; height: 120px; margin: -60px 0 0 -60px; border: 2px solid rgba(160,170,255,.5);
+  border-radius: 50%; background: rgba(60,70,120,.25); pointer-events: none; }
+#stick-knob { position: absolute; left: 50%; top: 50%; width: 52px; height: 52px; border-radius: 50%; background: rgba(120,160,255,.7); transform: translate(-50%,-50%); }
+#pads { position: absolute; right: max(18px, env(safe-area-inset-right)); bottom: max(18px, env(safe-area-inset-bottom));
+  display: grid; grid-template-columns: repeat(2, 92px); grid-template-rows: repeat(2, 92px); gap: 12px; pointer-events: none; }
+.dirbtn { pointer-events: auto; touch-action: none; font-size: 34px; padding: 0; border-radius: 50%; border: 3px solid #3a3e60;
+  background: rgba(20,22,38,.65); color: var(--dim); -webkit-tap-highlight-color: transparent; }
+.dirbtn[data-d="up"] { grid-column: 1 / 3; grid-row: 1; justify-self: center; width: 92px; }
+.dirbtn[data-d="left"] { grid-column: 1; grid-row: 2; }
+.dirbtn[data-d="right"] { grid-column: 2; grid-row: 2; }
+.dirbtn.down { background: rgba(74,163,255,.5); border-color: var(--blue); color: #fff; }
+.dirbtn.aim { border-color: var(--blue); color: #fff; }
+.dirbtn.boss { border-color: var(--amber); color: var(--amber); box-shadow: 0 0 16px var(--amber); }
+#strike-btn { pointer-events: auto; touch-action: none; position: absolute; right: 214px; bottom: 30px; width: 110px; height: 110px; border-radius: 50%;
+  font-size: 24px; font-weight: 800; background: var(--gold); color: #201400; border: 0; animation: pulse .35s infinite alternate; }
+
+/* 메뉴 */
+#menu { position: fixed; inset: 0; background: rgba(8,9,16,.92); display: grid; place-items: center; touch-action: pan-y; }
+#menu .panel { max-width: 560px; padding: 16px; text-align: center; }
+#menu h1 { font-size: 28px; margin: 0 0 8px; }
+#touch-warn { padding: 8px 10px; border-radius: 8px; background: #3a1c22; color: var(--red); }
+.help { font-size: 14px; line-height: 1.7; color: var(--dim); } .help b { color: var(--fg); }
+.row { display: flex; gap: 10px; margin: 12px 0; } .row button { flex: 1; font-size: 18px; }
+.row button:first-child { background: #2b4f86; border-color: var(--blue); font-weight: 700; }
+button:disabled { opacity: .4; }
